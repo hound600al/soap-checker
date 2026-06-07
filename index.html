@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>의사경과기록지 월별 SOAP 점검기</title>
+<style>
+  :root{
+    --cobalt:#1A4FE0; --ink:#0E1116; --slate:#5B6472; --line:#E4E8EF;
+    --bg:#F4F6FA; --ok:#15803D; --okbg:#E7F6EC; --bad:#B91C1C; --badbg:#FDECEC;
+    --warn:#B45309; --warnbg:#FCF1DD;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Pretendard',-apple-system,'Segoe UI','Malgun Gothic',sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1040px;margin:0 auto;padding:32px 24px 80px}
+  header h1{font-size:24px;font-weight:800;margin:0 0 6px;letter-spacing:-.4px}
+  header p{margin:0;color:var(--slate);font-size:14px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;margin-top:20px;
+    box-shadow:0 1px 2px rgba(14,17,22,.04)}
+  #drop{border:2px dashed #C5CEDC;border-radius:14px;padding:46px 20px;text-align:center;
+    background:#fff;cursor:pointer;transition:.15s}
+  #drop.hover{border-color:var(--cobalt);background:#F5F8FF}
+  #drop .big{font-size:16px;font-weight:700;margin-bottom:4px}
+  #drop .sub{font-size:13px;color:var(--slate)}
+  .pill{display:inline-block;background:var(--cobalt);color:#fff;padding:9px 16px;border-radius:9px;
+    font-weight:700;font-size:13px;margin-top:14px}
+  .opts{display:flex;gap:24px;flex-wrap:wrap;align-items:center;margin-top:16px;font-size:14px}
+  .opts label{display:flex;align-items:center;gap:7px;color:var(--ink)}
+  .opts input[type=number]{width:60px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:14px}
+  .files{font-size:13px;color:var(--slate);margin-top:12px}
+  h2{font-size:17px;font-weight:800;margin:0 0 4px}
+  .filehead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .summary{font-size:13px;color:var(--slate);margin:2px 0 14px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;color:var(--slate);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  td.cnt{font-variant-numeric:tabular-nums;font-weight:700;width:64px}
+  .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+  .tag.ok{background:var(--okbg);color:var(--ok)}
+  .tag.bad{background:var(--badbg);color:var(--bad)}
+  .dates{color:var(--slate);font-size:13px}
+  .btn{display:inline-block;background:var(--ink);color:#fff;border:none;padding:8px 14px;border-radius:8px;
+    font-size:13px;font-weight:700;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .row-actions{display:flex;gap:8px;margin-top:14px}
+  details.diag{margin-top:14px;font-size:13px}
+  details.diag summary{cursor:pointer;color:var(--cobalt);font-weight:700}
+  details.diag pre{background:#0E1116;color:#D7DEEA;padding:14px;border-radius:10px;overflow:auto;
+    max-height:280px;font-size:12px;white-space:pre-wrap;word-break:break-all}
+  .err{background:var(--badbg);color:var(--bad);padding:12px 14px;border-radius:10px;font-size:13px;margin-top:10px}
+  .note{background:var(--warnbg);color:var(--warn);padding:12px 14px;border-radius:10px;font-size:13px;margin-top:10px}
+  .verdict{font-size:14px;font-weight:700;margin-bottom:14px}
+  .verdict.ok{color:var(--ok)} .verdict.bad{color:var(--bad)}
+  .legend{font-size:12px;color:var(--slate);margin-top:10px}
+  code{background:#EEF1F6;padding:1px 5px;border-radius:5px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>의사경과기록지 · 월별 SOAP 점검기</h1>
+    <p>PDF 경과기록을 올리면, 한 기록에 <b>S·O·A·P 4개</b>가 모두 있는 건만 SOAP로 세고 — 달력 월별로 기준 건수를 채웠는지 점검합니다.</p>
+  </header>
+
+  <div class="card">
+    <div id="drop">
+      <div class="big">📄 PDF를 여기로 끌어다 놓으세요</div>
+      <div class="sub">여러 개 한꺼번에 올릴 수 있어요 · 파일은 PC 밖으로 전송되지 않습니다(브라우저에서만 처리)</div>
+      <div class="pill">또는 클릭해서 파일 선택</div>
+      <input type="file" id="file" accept="application/pdf" multiple hidden>
+    </div>
+    <div class="opts">
+      <label>월별 최소 SOAP 건수 <input type="number" id="minCount" value="2" min="1" step="1"></label>
+      <label><input type="checkbox" id="caseIns"> 소문자 s/o/a/p도 인식</label>
+      <label>마커 탐색 범위 <input type="number" id="win" value="2000" min="200" step="100"> 자</label>
+    </div>
+    <div class="files" id="files"></div>
+  </div>
+
+  <div id="results"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  const PDFJS = window.pdfjsLib;
+  if(PDFJS){ PDFJS.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
+
+  const drop = document.getElementById('drop');
+  const fileInput = document.getElementById('file');
+  const filesEl = document.getElementById('files');
+  const resultsEl = document.getElementById('results');
+
+  drop.addEventListener('click', ()=> fileInput.click());
+  drop.addEventListener('dragover', e=>{e.preventDefault();drop.classList.add('hover');});
+  drop.addEventListener('dragleave', ()=> drop.classList.remove('hover'));
+  drop.addEventListener('drop', e=>{
+    e.preventDefault(); drop.classList.remove('hover');
+    handleFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener('change', e=> handleFiles(e.target.files));
+
+  function handleFiles(list){
+    const arr = Array.from(list).filter(f=> /pdf$/i.test(f.name) || f.type==='application/pdf');
+    if(!arr.length){ filesEl.textContent='PDF 파일이 아니에요.'; return; }
+    if(!PDFJS){ resultsEl.innerHTML =
+      '<div class="card"><div class="err">PDF 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침 해주세요. (pdf.js를 CDN에서 1회 내려받습니다)</div></div>';
+      return; }
+    resultsEl.innerHTML='';
+    filesEl.textContent = arr.length + '개 파일 처리 중…';
+    let done=0;
+    arr.forEach(f=> processFile(f).then(()=>{ done++; if(done===arr.length) filesEl.textContent = arr.length+'개 파일 완료.'; }));
+  }
+
+  // ---------- PDF → text ----------
+  async function extractText(file){
+    const buf = await file.arrayBuffer();
+    const pdf = await PDFJS.getDocument({data:buf}).promise;
+    let full = '';
+    for(let p=1; p<=pdf.numPages; p++){
+      const page = await pdf.getPage(p);
+      const tc = await page.getTextContent();
+      let lastY = null, line = '';
+      const out = [];
+      for(const it of tc.items){
+        const y = it.transform ? it.transform[5] : null;
+        if(lastY!==null && y!==null && Math.abs(y-lastY) > 3){ out.push(line); line=''; }
+        line += it.str;
+        if(it.hasEOL){ out.push(line); line=''; lastY=null; }
+        else lastY = y;
+      }
+      if(line) out.push(line);
+      full += out.join('\n') + '\n';
+    }
+    return full;
+  }
+
+  // ---------- date detection ----------
+  // returns [{idx, y, m, label}]
+  function findDates(text){
+    const res = [];
+    // 2026-01-15 / 2026.1.5 / 2026/01/15 / 2026년 1월 15일 / 2026년 1월
+    const re1 = /(\d{4})\s*[.\-\/년]\s*(\d{1,2})\s*(?:[.\-\/월]\s*(\d{1,2})\s*일?)?/g;
+    let m;
+    while((m = re1.exec(text))){
+      const y = +m[1], mo = +m[2];
+      if(mo<1||mo>12) continue;
+      res.push({idx:m.index, y, m:mo, label:`${y}-${String(mo).padStart(2,'0')}` + (m[3]?`-${String(+m[3]).padStart(2,'0')}`:'')});
+    }
+    // 2-digit year: 26.01.15  (require day to reduce false positives)
+    const re2 = /(?:^|[^\d])(\d{2})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})(?!\d)/g;
+    while((m = re2.exec(text))){
+      const y = 2000 + (+m[1]), mo = +m[2], d=+m[3];
+      if(mo<1||mo>12||d<1||d>31) continue;
+      const idx = m.index + m[0].indexOf(m[1]);
+      // skip if already captured by re1 nearby
+      if(res.some(r=> Math.abs(r.idx-idx)<3)) continue;
+      res.push({idx, y, m:mo, label:`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`});
+    }
+    res.sort((a,b)=> a.idx-b.idx);
+    return res;
+  }
+
+  // ---------- SOAP set detection ----------
+  // a set = S then O then A then P markers, in order, within window chars
+  function markerPositions(text, letter, caseIns){
+    const flags = caseIns ? 'gi' : 'g';
+    // preceded by start/space/bracket/bar ; followed by delimiter : ) ] > -
+    const re = new RegExp(`(?:^|[\\s\\[\\(\\|>＞])${letter}\\s*[\\:\\)\\]>＞\\-]`, flags);
+    const pos = []; let m;
+    while((m = re.exec(text))){
+      // position of the letter itself
+      pos.push(m.index + m[0].search(new RegExp(letter, caseIns?'i':'')));
+    }
+    return pos;
+  }
+
+  function findSoapSets(text, win, caseIns){
+    const S = markerPositions(text,'S',caseIns);
+    const O = markerPositions(text,'O',caseIns);
+    const A = markerPositions(text,'A',caseIns);
+    const P = markerPositions(text,'P',caseIns);
+    const nextAfter = (arr, from, max)=>{ // first element in arr with value > from and <= max
+      for(const v of arr){ if(v>from && v<=max) return v; }
+      return -1;
+    };
+    const sets = [];
+    let guard = -1;
+    for(const s of S){
+      if(s <= guard) continue;
+      const o = nextAfter(O, s, s+win); if(o<0) continue;
+      const a = nextAfter(A, o, o+win); if(a<0) continue;
+      const p = nextAfter(P, a, a+win); if(p<0) continue;
+      sets.push({start:s, end:p});
+      guard = p; // don't reuse markers inside this set for next S
+    }
+    return sets;
+  }
+
+  function governingDate(dates, pos){
+    let best = null;
+    for(const d of dates){ if(d.idx <= pos) best = d; else break; }
+    return best;
+  }
+
+  function monthRange(a, b){ // inclusive list of "YYYY-MM" from {y,m} a to b
+    const out=[]; let y=a.y, m=a.m;
+    while(y<b.y || (y===b.y && m<=b.m)){
+      out.push(`${y}-${String(m).padStart(2,'0')}`);
+      m++; if(m>12){m=1;y++;}
+      if(out.length>600) break;
+    }
+    return out;
+  }
+
+  async function processFile(file){
+    const card = document.createElement('div');
+    card.className='card';
+    card.innerHTML = `<h2>${escapeHtml(file.name)}</h2><div class="summary">처리 중…</div>`;
+    resultsEl.appendChild(card);
+    try{
+      const minCount = Math.max(1, +document.getElementById('minCount').value||2);
+      const win = Math.max(200, +document.getElementById('win').value||2000);
+      const caseIns = document.getElementById('caseIns').checked;
+
+      const text = await extractText(file);
+      const dates = findDates(text);
+      const sets = findSoapSets(text, win, caseIns);
+
+      // assign SOAP sets to months
+      const byMonth = {};   // "YYYY-MM" -> [date labels]
+      let undated = 0;
+      const monthObj = {};  // "YYYY-MM" -> {y,m}
+      for(const st of sets){
+        const gd = governingDate(dates, st.start);
+        if(!gd){ undated++; continue; }
+        const key = `${gd.y}-${String(gd.m).padStart(2,'0')}`;
+        (byMonth[key] = byMonth[key]||[]).push(gd.label);
+        monthObj[key] = {y:gd.y, m:gd.m};
+      }
+
+      // build full month range from earliest to latest detected DATE (so empty months show as 누락)
+      let rangeKeys = [];
+      if(dates.length){
+        const first = dates[0], last = dates[dates.length-1];
+        rangeKeys = monthRange({y:first.y,m:first.m}, {y:last.y,m:last.m});
+      } else {
+        rangeKeys = Object.keys(byMonth).sort();
+      }
+      // ensure any month with SOAP but outside range is included
+      for(const k of Object.keys(byMonth)) if(!rangeKeys.includes(k)) rangeKeys.push(k);
+      rangeKeys.sort();
+
+      // render
+      let okAll = true, rows='';
+      for(const k of rangeKeys){
+        const list = byMonth[k]||[];
+        const ok = list.length >= minCount;
+        if(!ok) okAll=false;
+        const datesStr = list.length ? Array.from(new Set(list)).join(', ') : '—';
+        rows += `<tr>
+          <td>${k}</td>
+          <td class="cnt">${list.length}</td>
+          <td><span class="tag ${ok?'ok':'bad'}">${ok?'충족':'누락'}</span></td>
+          <td class="dates">${escapeHtml(datesStr)}</td>
+        </tr>`;
+      }
+
+      const totalSoap = sets.length;
+      const verdict = okAll && rangeKeys.length
+        ? `<div class="verdict ok">✅ 모든 달이 월 ${minCount}건 기준을 충족합니다.</div>`
+        : `<div class="verdict bad">⚠️ 기준(월 ${minCount}건) 미달인 달이 있습니다. 아래 '누락' 행을 확인하세요.</div>`;
+
+      let warnHtml='';
+      if(!dates.length) warnHtml += `<div class="err">날짜를 인식하지 못했습니다. EMR 날짜 표기가 특이할 수 있어요. 아래 '추출 텍스트'를 열어 형식을 확인하고 알려주시면 인식 규칙을 맞춰드릴게요.</div>`;
+      else if(!totalSoap) warnHtml += `<div class="err">S·O·A·P 마커를 찾지 못했습니다. 이 기록은 <code>S:</code> <code>O&gt;</code> 같은 표기를 안 쓸 수 있어요. '추출 텍스트'를 확인해 실제 표기를 알려주세요.</div>`;
+      if(undated) warnHtml += `<div class="note">날짜를 특정하지 못한 SOAP ${undated}건은 집계에서 제외했습니다.</div>`;
+
+      const tsv = rangeKeys.map(k=>{const l=byMonth[k]||[];return `${k}\t${l.length}\t${l.length>=minCount?'충족':'누락'}\t${Array.from(new Set(l)).join(' ')}`;}).join('\n');
+
+      card.innerHTML = `
+        <div class="filehead">
+          <h2>${escapeHtml(file.name)}</h2>
+        </div>
+        <div class="summary">인식된 날짜 ${dates.length}개 · 완전한 SOAP 기록 ${totalSoap}건 · 점검 구간 ${rangeKeys.length>0?rangeKeys[0]+' ~ '+rangeKeys[rangeKeys.length-1]:'-'}</div>
+        ${verdict}
+        ${warnHtml}
+        <table>
+          <thead><tr><th>월</th><th>SOAP 건수</th><th>판정</th><th>기록 날짜</th></tr></thead>
+          <tbody>${rows||'<tr><td colspan="4" class="dates">표시할 월이 없습니다.</td></tr>'}</tbody>
+        </table>
+        <div class="legend">판정 기준: 한 기록에 S·O·A·P 4개 마커가 모두(순서대로) 있어야 1건 · 월 ${minCount}건 이상이면 '충족'. 빈 달도 구간 안이면 '누락'으로 표시됩니다.</div>
+        <div class="row-actions">
+          <button class="btn" data-tsv>표 복사(엑셀 붙여넣기)</button>
+          <button class="btn ghost" data-csv>CSV 다운로드</button>
+        </div>
+        <details class="diag"><summary>추출 텍스트 미리보기 (파싱 확인용)</summary><pre>${escapeHtml(text.slice(0,8000))}${text.length>8000?'\n…(이하 생략)':''}</pre></details>
+      `;
+      card.querySelector('[data-tsv]').onclick = ()=>{
+        navigator.clipboard.writeText('월\tSOAP건수\t판정\t기록날짜\n'+tsv).then(()=>{
+          const b=card.querySelector('[data-tsv]'); const t=b.textContent; b.textContent='복사됨!'; setTimeout(()=>b.textContent=t,1200);
+        });
+      };
+      card.querySelector('[data-csv]').onclick = ()=>{
+        const csv = '﻿월,SOAP건수,판정,기록날짜\n' + rangeKeys.map(k=>{const l=byMonth[k]||[];return `${k},${l.length},${l.length>=minCount?'충족':'누락'},"${Array.from(new Set(l)).join(' ')}"`;}).join('\n');
+        const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a');
+        a.href=URL.createObjectURL(blob); a.download=file.name.replace(/\.pdf$/i,'')+'_SOAP점검.csv'; a.click();
+      };
+    }catch(err){
+      card.innerHTML = `<h2>${escapeHtml(file.name)}</h2><div class="err">처리 중 오류: ${escapeHtml(String(err&&err.message||err))}</div>`;
+    }
+  }
+
+  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+})();
+</script>
+</body>
+</html>
